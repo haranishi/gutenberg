@@ -1,14 +1,21 @@
 import { __, _x } from '@wordpress/i18n';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { useState, useCallback, useMemo } from '@wordpress/element';
-import { createBlock, rawHandler } from '@wordpress/blocks';
+import {
+	createBlock,
+	rawHandler,
+	privateApis as blocksPrivateApis,
+} from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { useDispatch, useSelect } from '@wordpress/data';
 import Warning from '../warning';
 import BlockCompare from '../block-compare';
 import { store as blockEditorStore } from '../../store';
+import { unlock } from '../../lock-unlock';
 import type { InvalidBlock } from '../block-compare/types';
 import type { WarningSecondaryAction } from '../warning/types';
+
+const { getInsertableBlocks } = unlock( blocksPrivateApis );
 
 const blockToBlocks = ( block: Block ) =>
 	rawHandler( {
@@ -40,7 +47,12 @@ export default function BlockInvalidWarning( {
 		},
 		[ clientId ]
 	);
-	const { getBlockMode } = useSelect( blockEditorStore );
+	const {
+		canInsertBlockType,
+		getBlockMode,
+		getBlockName,
+		getBlockRootClientId,
+	} = useSelect( blockEditorStore );
 	const { replaceBlock, toggleBlockMode, updateBlock } =
 		useDispatch( blockEditorStore );
 
@@ -59,8 +71,17 @@ export default function BlockInvalidWarning( {
 				return replaceBlock( block.clientId, htmlBlock );
 			},
 			toBlocks() {
-				const newBlocks = blockToBlocks( block );
-				return replaceBlock( block.clientId, newBlocks );
+				const rootClientId = getBlockRootClientId( block.clientId );
+				const newBlocks = getInsertableBlocks(
+					blockToBlocks( block ),
+					getBlockName( rootClientId ),
+					( { name }: Block ) =>
+						canInsertBlockType( name, rootClientId )
+				);
+
+				if ( newBlocks ) {
+					replaceBlock( block.clientId, newBlocks );
+				}
 			},
 			toRecoveredBlock() {
 				// Show the recovered block visually, even if its HTML was
@@ -77,7 +98,16 @@ export default function BlockInvalidWarning( {
 				} );
 			},
 		} ),
-		[ block, getBlockMode, replaceBlock, toggleBlockMode, updateBlock ]
+		[
+			block,
+			replaceBlock,
+			canInsertBlockType,
+			getBlockMode,
+			getBlockName,
+			getBlockRootClientId,
+			toggleBlockMode,
+			updateBlock,
+		]
 	);
 
 	const secondaryActions = useMemo(
