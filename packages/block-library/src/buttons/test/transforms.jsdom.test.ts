@@ -1,14 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
+	createBlock,
 	getBlockTypes,
 	parse,
+	registerBlockType,
 	serialize,
 	switchToBlockType,
 	unregisterBlockType,
 } from '@wordpress/blocks';
+import type { BlockConfiguration } from '@wordpress/blocks';
 import { resetLocaleData } from '@wordpress/i18n';
 import { init as initButton } from '../../button';
 import { init as initButtons } from '../';
+import paragraphMetadata from '../../paragraph/block.json';
 import transforms from '../transforms';
 
 const isMatch = transforms!
@@ -24,7 +28,35 @@ const paragraphWithFootnote = {
 };
 const paragraphWithoutFootnote = { content: 'Learn more' };
 
+beforeAll( () => {
+	initButton();
+	initButtons();
+} );
+
+afterEach( () => resetLocaleData() );
+
+afterAll( () => {
+	getBlockTypes().forEach( ( { name } ) => unregisterBlockType( name ) );
+} );
+
 describe( 'Paragraph to Buttons transform', () => {
+	it( 'preserves the link target and rel when converting a paragraph to a button', () => {
+		registerBlockType( paragraphMetadata as BlockConfiguration, {
+			edit: () => null,
+		} );
+		const paragraph = createBlock( 'core/paragraph', {
+			content:
+				'<a href="https://example.com" target="_blank" rel="nofollow noopener">Learn more</a>',
+		} );
+		const [ buttons ] = switchToBlockType( paragraph, 'core/buttons' )!;
+
+		expect( buttons.innerBlocks[ 0 ].attributes ).toMatchObject( {
+			url: 'https://example.com',
+			linkTarget: '_blank',
+			rel: 'nofollow noopener',
+		} );
+	} );
+
 	it( 'does not offer Buttons for a paragraph with a footnote', () => {
 		expect( isMatch( [ paragraphWithFootnote ], [] ) ).toBe( false );
 	} );
@@ -53,17 +85,6 @@ describe( 'Paragraph to Buttons transform', () => {
 } );
 
 describe( 'Button to Buttons transform', () => {
-	beforeAll( () => {
-		initButton();
-		initButtons();
-	} );
-
-	afterEach( () => resetLocaleData() );
-
-	afterAll( () => {
-		getBlockTypes().forEach( ( { name } ) => unregisterBlockType( name ) );
-	} );
-
 	// Parses the markup of old buttons, which had their own alignment.
 	function transformOldButtons(
 		...buttons: { align?: string; className?: string }[]
